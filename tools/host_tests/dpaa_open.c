@@ -64,6 +64,7 @@ struct mac_device {
 	int (*start)(struct mac_device *mac_dev);
 	int (*stop)(struct mac_device *mac_dev);
 };
+struct sfp_bus { bool started; };
 /* The port's delayed work, run one poll at a time. */
 struct work_struct { void (*func)(struct work_struct *); };
 struct delayed_work { struct work_struct work; bool queued; };
@@ -74,6 +75,7 @@ struct delayed_work { struct work_struct work; bool queued; };
 struct dpa_priv_s {
 	struct net_device *net_dev;
 	struct mac_device *mac_dev;
+	struct sfp_bus *sfp_bus;
 	bool napi;
 	struct delayed_work sfp_work;
 	struct device_node *sfp_socket, *sfp_mdio;
@@ -92,6 +94,18 @@ static void netif_tx_start_all_queues(struct net_device *dev) { dev->tx_started 
 static void netif_tx_stop_all_queues(struct net_device *dev) { dev->tx_started = false; }
 static bool netif_running(struct net_device *dev) { return dev->tx_started; }
 static void dpa_update_eth_if(struct dpa_priv_s *p) { (void)p; }
+
+void sfp_upstream_start(struct sfp_bus *bus)
+{
+	assert(!bus->started);
+	bus->started = true;
+}
+
+void sfp_upstream_stop(struct sfp_bus *bus)
+{
+	assert(bus->started);
+	bus->started = false;
+}
 
 static struct phy_device phy;
 static bool fixed_carrier = true, carrier_at_disconnect, fail_down;
@@ -268,6 +282,7 @@ static void close_port(void)
 int main(int argc, char **argv)
 {
 	struct device dev = { .driver = &mac_driver.driver, .data = &mac };
+	struct sfp_bus bus = { 0 };
 
 	mac.dev = &dev;
 	priv.mac_dev = &mac;
@@ -357,11 +372,16 @@ int main(int argc, char **argv)
 	assert(dpa_eth_priv_start(&netdev) == 0 && opened());
 	close_port();
 	/* A MAC that will not start: the same. */
+	priv.sfp_bus = &bus;
 	mac_start_result = -EIO;
 	assert(dpa_eth_priv_start(&netdev) == -EIO && closed());
+	assert(!bus.started);
 	mac_start_result = 0;
 	assert(dpa_eth_priv_start(&netdev) == 0 && opened());
+	assert(bus.started);
 	close_port();
+	assert(!bus.started);
+	priv.sfp_bus = NULL;
 	/* A PHY another device holds: nothing else is touched. */
 	phy.attached_dev = &other;
 	assert(dpa_eth_priv_start(&netdev) == -ENODEV && !priv.napi && !mac.phy_dev &&
