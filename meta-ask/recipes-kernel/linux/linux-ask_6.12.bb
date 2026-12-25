@@ -27,6 +27,7 @@ SRC_URI += "\
            file://108-xfrm-validate-xmit-einprogress.patch \
            file://110-sdk-mainline-build-compat.patch \
            file://115-sfp-passive-presence.patch \
+           file://117-sfp-gateway-soft-fault.patch \
            file://120-emc2305-dt-fan-control.patch \
            file://125-usb-typec-hd3ss3220-port-configuration.patch \
            file://130-thermal-linear-governor.patch \
